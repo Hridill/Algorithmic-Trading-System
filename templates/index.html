@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algorithmic Trading Dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background: #f8f9fa; }
+        .card { margin-top: 2rem; }
+        .trade-table th, .trade-table td { font-size: 0.95rem; }
+        .metrics-list { font-size: 1.1rem; }
+        .histogram-bar { height: 20px; background: #007bff; margin-bottom: 2px; }
+        /* Dark mode styles */
+        body.dark-mode {
+            background: #181a1b !important;
+            color: #e0e0e0 !important;
+        }
+        body.dark-mode .card {
+            background: #23272b !important;
+            color: #e0e0e0 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .navbar,
+        body.dark-mode .navbar-light {
+            background: #23272b !important;
+            color: #e0e0e0 !important;
+        }
+        body.dark-mode .nav-link,
+        body.dark-mode .navbar-brand {
+            color: #e0e0e0 !important;
+        }
+        body.dark-mode .nav-link.active,
+        body.dark-mode .nav-link:focus,
+        body.dark-mode .nav-link:hover {
+            color: #fff !important;
+            background: #375a7f !important;
+        }
+        body.dark-mode .form-control {
+            background: #23272b !important;
+            color: #e0e0e0 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .btn-primary {
+            background: #375a7f !important;
+            border-color: #375a7f !important;
+        }
+        body.dark-mode .btn-success {
+            background: #00bc8c !important;
+            border-color: #00bc8c !important;
+        }
+        body.dark-mode .btn-danger {
+            background: #e74c3c !important;
+            border-color: #e74c3c !important;
+        }
+        body.dark-mode .table {
+            background: #23272b !important;
+            color: #e0e0e0 !important;
+        }
+        body.dark-mode .list-group-item {
+            background: #23272b !important;
+            color: #e0e0e0 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .alert-danger {
+            background: #a94442 !important;
+            color: #fff !important;
+            border-color: #a94442 !important;
+        }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-light bg-light mb-4">
+    <div class="container">
+        <a class="navbar-brand" href="#">Trading App</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link active" href="#" id="dashboard-link">Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#" id="paper-trading-link">Paper Trading</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#" id="settings-link">Settings</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div id="dashboard-section">
+    <h1 class="mt-4 mb-3 text-center">Algorithmic Trading Dashboard</h1>
+    <div class="card">
+        <div class="card-body">
+            <form id="predict-form" class="row g-3 align-items-end">
+                <div class="col-auto">
+                    <label for="symbol" class="form-label">Stock Symbol</label>
+                    <input type="text" class="form-control" id="symbol" value="AAPL" required>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Get Prediction</button>
+                </div>
+                <div class="col-auto" id="loading" style="display:none;">
+                    <span class="spinner-border spinner-border-sm"></span> Loading...
+                </div>
+            </form>
+        </div>
+    </div>
+    <div id="result" style="display:none;">
+        <div class="row mt-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Recommendation</div>
+                    <div class="card-body">
+                        <h3 id="recommendation"></h3>
+                        <p>Latest Prediction: <span id="latest-prediction"></span></p>
+                    </div>
+                </div>
+                <div class="card mt-3">
+                    <div class="card-header">Performance Metrics</div>
+                    <ul class="list-group list-group-flush metrics-list" id="metrics-list"></ul>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">Prediction Statistics</div>
+                    <div class="card-body">
+                        <ul class="list-group mb-3">
+                            <li class="list-group-item">Min: <span id="pred-min"></span></li>
+                            <li class="list-group-item">Max: <span id="pred-max"></span></li>
+                            <li class="list-group-item">Mean: <span id="pred-mean"></span></li>
+                            <li class="list-group-item">Std: <span id="pred-std"></span></li>
+                        </ul>
+                        <canvas id="histogramChart" height="120"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card mt-4">
+            <div class="card-header">Trade History</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-striped table-bordered trade-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Entry Date</th>
+                                <th>Exit Date</th>
+                                <th>Entry Price</th>
+                                <th>Exit Price</th>
+                                <th>Position</th>
+                                <th>PnL</th>
+                                <th>Capital</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trade-history"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="error" class="alert alert-danger mt-4" style="display:none;"></div>
+</div>
+
+<div id="paper-trading-section" style="display:none;">
+    <h1 class="mt-4 mb-3 text-center">Paper Trading</h1>
+    <div class="card">
+        <div class="card-body">
+            <form id="paper-trade-form" class="row g-3 align-items-end">
+                <div class="col-auto">
+                    <label for="paper-symbol" class="form-label">Stock Symbol</label>
+                    <input type="text" class="form-control" id="paper-symbol" value="AAPL" required>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Start Paper Trading</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div id="paper-trading-result" style="display:none;">
+        <div class="card mt-4">
+            <div class="card-header">Live Chart</div>
+            <div class="card-body">
+                <canvas id="liveChart" height="300"></canvas>
+            </div>
+        </div>
+        <div class="card mt-4">
+            <div class="card-header">Paper Trade Controls</div>
+            <div class="card-body">
+                <form id="trade-controls" class="row g-3">
+                    <div class="col-auto">
+                        <label for="trade-quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="trade-quantity" value="1" min="1" required>
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-success" id="buy-button">Buy</button>
+                        <button type="button" class="btn btn-danger" id="sell-button">Sell</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="card mt-4">
+            <div class="card-header">Trade History</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-striped table-bordered mb-0" id="trade-history-table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Symbol</th>
+                                <th>Action</th>
+                                <th>Quantity</th>
+                                <th>Price</th>
+                                <th>P/L</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trade-history-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="settings-section" style="display:none;">
+    <h1 class="mt-4 mb-3 text-center">Settings</h1>
+    <div class="card">
+        <div class="card-body">
+            <form id="settings-form" class="row g-3">
+                <div class="col-auto">
+                    <label for="initial-capital" class="form-label">Initial Capital</label>
+                    <input type="number" class="form-control" id="initial-capital" value="10000" min="0" required>
+                </div>
+                <div class="col-auto">
+                    <label for="commission" class="form-label">Commission (%)</label>
+                    <input type="number" class="form-control" id="commission" value="0.1" min="0" step="0.01" required>
+                </div>
+                <div class="col-auto">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="dark-mode-toggle">
+                        <label class="form-check-label" for="dark-mode-toggle">Dark Mode</label>
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+let liveChartInterval = null;
+let currentSymbol = null;
+let tradeHistory = [];
+let position = 0;
+let avgBuyPrice = 0;
+
+// Navigation logic
+document.getElementById('dashboard-link').addEventListener('click', function() {
+    document.getElementById('dashboard-section').style.display = '';
+    document.getElementById('paper-trading-section').style.display = 'none';
+    document.getElementById('settings-section').style.display = 'none';
+});
+
+document.getElementById('paper-trading-link').addEventListener('click', function() {
+    document.getElementById('dashboard-section').style.display = 'none';
+    document.getElementById('paper-trading-section').style.display = '';
+    document.getElementById('settings-section').style.display = 'none';
+});
+
+document.getElementById('settings-link').addEventListener('click', function() {
+    document.getElementById('dashboard-section').style.display = 'none';
+    document.getElementById('paper-trading-section').style.display = 'none';
+    document.getElementById('settings-section').style.display = '';
+});
+
+// Dark mode toggle logic
+document.getElementById('dark-mode-toggle').addEventListener('change', function() {
+    if (this.checked) {
+        document.body.classList.add('dark-mode');
+    } else {
+        document.body.classList.remove('dark-mode');
+    }
+});
+
+function renderTradeHistory() {
+    const tbody = document.getElementById('trade-history-body');
+    tbody.innerHTML = '';
+    tradeHistory.forEach(trade => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${trade.time}</td>
+            <td>${trade.symbol}</td>
+            <td>${trade.action}</td>
+            <td>${trade.quantity}</td>
+            <td>${trade.price.toFixed(2)}</td>
+            <td>${trade.pl !== undefined ? trade.pl.toFixed(2) : ''}</td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function resetTradeState() {
+    tradeHistory = [];
+    position = 0;
+    avgBuyPrice = 0;
+    renderTradeHistory();
+}
+
+document.getElementById('paper-trade-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const symbol = document.getElementById('paper-symbol').value.trim().toUpperCase();
+    document.getElementById('paper-trading-result').style.display = '';
+
+    // Clear previous interval if it exists
+    if (liveChartInterval) {
+        clearInterval(liveChartInterval);
+        liveChartInterval = null;
+    }
+    currentSymbol = symbol;
+    resetTradeState();
+
+    try {
+        const response = await fetch('/paper-trading', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol })
+        });
+        const data = await response.json();
+        if (response.ok) {
+            const ctx = document.getElementById('liveChart').getContext('2d');
+            if (window.liveChart && typeof window.liveChart.destroy === 'function') {
+                window.liveChart.destroy();
+            }
+            window.liveChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [new Date().toLocaleTimeString()],
+                    datasets: [{
+                        label: `${symbol} Live Price`,
+                        data: [data.live_price],
+                        borderColor: '#007bff',
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: { beginAtZero: false }
+                    }
+                }
+            });
+            // Start a new interval for the new symbol
+            liveChartInterval = setInterval(async () => {
+                if (currentSymbol !== symbol) return;
+                const updateResponse = await fetch('/paper-trading', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol })
+                });
+                const updateData = await updateResponse.json();
+                if (updateResponse.ok) {
+                    window.liveChart.data.labels.push(new Date().toLocaleTimeString());
+                    window.liveChart.data.datasets[0].data.push(updateData.live_price);
+                    window.liveChart.update();
+                }
+            }, 5000);
+        } else {
+            alert(data.error || 'An error occurred.');
+        }
+    } catch (err) {
+        alert(err.message || 'An error occurred.');
+    }
+});
+
+document.getElementById('buy-button').addEventListener('click', async function() {
+    const quantity = parseInt(document.getElementById('trade-quantity').value, 10);
+    if (!quantity || quantity <= 0) return;
+    // Get latest price
+    const response = await fetch('/paper-trading', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol: currentSymbol })
+    });
+    const data = await response.json();
+    if (response.ok) {
+        // Update average buy price
+        avgBuyPrice = (avgBuyPrice * position + data.live_price * quantity) / (position + quantity);
+        position += quantity;
+        tradeHistory.push({
+            time: new Date().toLocaleTimeString(),
+            symbol: currentSymbol,
+            action: 'Buy',
+            quantity: quantity,
+            price: data.live_price
+        });
+        renderTradeHistory();
+    }
+});
+
+document.getElementById('sell-button').addEventListener('click', async function() {
+    const quantity = parseInt(document.getElementById('trade-quantity').value, 10);
+    if (!quantity || quantity <= 0 || position < quantity) return;
+    // Get latest price
+    const response = await fetch('/paper-trading', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol: currentSymbol })
+    });
+    const data = await response.json();
+    if (response.ok) {
+        // Calculate profit/loss for this sell
+        const pl = (data.live_price - avgBuyPrice) * quantity;
+        position -= quantity;
+        // If all shares sold, reset avgBuyPrice
+        if (position === 0) avgBuyPrice = 0;
+        tradeHistory.push({
+            time: new Date().toLocaleTimeString(),
+            symbol: currentSymbol,
+            action: 'Sell',
+            quantity: quantity,
+            price: data.live_price,
+            pl: pl
+        });
+        renderTradeHistory();
+    }
+});
+
+// Settings logic
+document.getElementById('settings-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const initialCapital = document.getElementById('initial-capital').value;
+    const commission = document.getElementById('commission').value;
+    // TODO: Save settings to backend
+    alert('Settings saved!');
+});
+
+// Existing prediction form logic
+const form = document.getElementById('predict-form');
+const loading = document.getElementById('loading');
+const result = document.getElementById('result');
+const errorDiv = document.getElementById('error');
+form.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    result.style.display = 'none';
+    errorDiv.style.display = 'none';
+    loading.style.display = '';
+    const symbol = document.getElementById('symbol').value.trim().toUpperCase();
+    try {
+        const response = await fetch('/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol })
+        });
+        const data = await response.json();
+        loading.style.display = 'none';
+        if (response.ok) {
+            document.getElementById('recommendation').textContent = data.recommendation;
+            document.getElementById('latest-prediction').textContent = data.latest_prediction.toFixed(4);
+            // Metrics
+            const metrics = data.metrics;
+            const metricsList = document.getElementById('metrics-list');
+            metricsList.innerHTML = '';
+            for (const [key, value] of Object.entries(metrics)) {
+                if (key !== 'equity_curve') {
+                    metricsList.innerHTML += `<li class="list-group-item"><b>${key.replace(/_/g, ' ')}:</b> ${typeof value === 'number' ? value.toFixed(4) : value}</li>`;
+                }
+            }
+            // Prediction stats
+            document.getElementById('pred-min').textContent = data.prediction_stats.min.toFixed(4);
+            document.getElementById('pred-max').textContent = data.prediction_stats.max.toFixed(4);
+            document.getElementById('pred-mean').textContent = data.prediction_stats.mean.toFixed(4);
+            document.getElementById('pred-std').textContent = data.prediction_stats.std.toFixed(4);
+            // Histogram
+            const ctx = document.getElementById('histogramChart').getContext('2d');
+            if (window.histChart) window.histChart.destroy();
+            window.histChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.prediction_stats.bin_edges.slice(0, -1).map((v, i) => `${v.toFixed(2)} - ${data.prediction_stats.bin_edges[i+1].toFixed(2)}`),
+                    datasets: [{
+                        label: 'Prediction Histogram',
+                        data: data.prediction_stats.hist,
+                        backgroundColor: '#007bff',
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: { x: { title: { display: true, text: 'Prediction Range' } }, y: { title: { display: true, text: 'Count' } } }
+                }
+            });
+            // Trade history
+            const tradeBody = document.getElementById('trade-history');
+            tradeBody.innerHTML = '';
+            data.trade_history.forEach((trade, idx) => {
+                tradeBody.innerHTML += `<tr>
+                    <td>${idx + 1}</td>
+                    <td>${trade.entry_date}</td>
+                    <td>${trade.exit_date}</td>
+                    <td>${parseFloat(trade.entry_price).toFixed(2)}</td>
+                    <td>${parseFloat(trade.exit_price).toFixed(2)}</td>
+                    <td>${trade.position > 0 ? 'Long' : 'Short'}</td>
+                    <td>${parseFloat(trade.pnl).toFixed(2)}</td>
+                    <td>${parseFloat(trade.capital).toFixed(2)}</td>
+                </tr>`;
+            });
+            result.style.display = '';
+        } else {
+            errorDiv.textContent = data.error || 'An error occurred.';
+            errorDiv.style.display = '';
+        }
+    } catch (err) {
+        loading.style.display = 'none';
+        errorDiv.textContent = err.message || 'An error occurred.';
+        errorDiv.style.display = '';
+    }
+});
+</script>
+</body>
+</html> 
